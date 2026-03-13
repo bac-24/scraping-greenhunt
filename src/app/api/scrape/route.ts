@@ -1,16 +1,18 @@
 import { NextRequest } from "next/server";
-import { fetchProfilePage } from "@/lib/ingestion/pageFetcher";
-import { extractPosts, type InstagramPost } from "@/lib/ingestion/postExtractor";
+import { fetchProfilePosts, type PostData } from "@/lib/ingestion/pageFetcher";
 
 const USERNAME_REGEX = /^[a-zA-Z0-9._]{1,30}$/;
 
-let lastScrapeResult: { username: string; posts: InstagramPost[]; scrapedAt: string } | null = null;
+let lastResult: { posts: PostData[]; username: string; scrapedAt: string } | null = null;
 
 export async function GET() {
-  if (!lastScrapeResult) {
-    return Response.json({ error: "No scrape data yet. Run a POST /api/scrape first." }, { status: 404 });
+  if (!lastResult) {
+    return Response.json(
+      { error: "No scrape data yet. Run a POST /api/scrape first." },
+      { status: 404 }
+    );
   }
-  return Response.json(lastScrapeResult);
+  return Response.json(lastResult);
 }
 
 export async function POST(request: NextRequest) {
@@ -25,18 +27,14 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { html, scriptData } = await fetchProfilePage(username);
-    const posts: InstagramPost[] = extractPosts(html, scriptData);
+    const { posts } = await fetchProfilePosts(username);
 
-    lastScrapeResult = { username, posts, scrapedAt: new Date().toISOString() };
+    lastResult = { posts, username, scrapedAt: new Date().toISOString() };
 
-    return Response.json(posts);
+    return Response.json(lastResult);
   } catch (error) {
     console.error("Scrape error:", error);
-
-    const message =
-      error instanceof Error ? error.message : "Unknown scraping error";
-
+    const message = error instanceof Error ? error.message : "Unknown scraping error";
     return Response.json({ error: message }, { status: 500 });
   }
 }

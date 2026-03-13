@@ -1,5 +1,4 @@
-import { fetchProfilePage } from "@/lib/ingestion/pageFetcher";
-import { extractPosts } from "@/lib/ingestion/postExtractor";
+import { fetchProfilePosts } from "@/lib/ingestion/pageFetcher";
 
 const USERNAME_REGEX = /^[a-zA-Z0-9._]{1,30}$/;
 
@@ -17,10 +16,9 @@ export async function GET(
   }
 
   try {
-    const { html, scriptData } = await fetchProfilePage(username);
-    const posts = extractPosts(html, scriptData);
+    const { posts } = await fetchProfilePosts(username);
 
-    return Response.json({ username, posts, scrapedAt: new Date().toISOString() });
+    return Response.json({ posts, username, scrapedAt: new Date().toISOString() });
   } catch (error) {
     console.error("Scrape error:", error);
     const message = error instanceof Error ? error.message : "Unknown scraping error";
