@@ -40,7 +40,7 @@ export interface InstagramProfile {
   categoryName: string;
 }
 
-const MAX_POSTS = 12;
+const MAX_POSTS = 50;
 
 function extractHashtags(text: string): string[] {
   const matches = text.match(/#[\w\u00C0-\u024F]+/g);

@@ -1,9 +1,10 @@
 import { NextRequest } from "next/server";
-import { fetchProfilePosts, type PostData } from "@/lib/ingestion/pageFetcher";
+import { fetchStoopItems } from "@/lib/ingestion/pageFetcher";
+import type { StoopItem } from "@/lib/models/StoopItem";
 
 const USERNAME_REGEX = /^[a-zA-Z0-9._]{1,30}$/;
 
-let lastResult: { posts: PostData[]; username: string; scrapedAt: string } | null = null;
+let lastResult: { posts: StoopItem[]; username: string; scrapedAt: string } | null = null;
 
 export async function GET() {
   if (!lastResult) {
@@ -18,7 +19,7 @@ export async function GET() {
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { username } = body as { username?: string };
+    const { username, maxPosts } = body as { username?: string; maxPosts?: number };
 
     if (!username || !USERNAME_REGEX.test(username)) {
       return Response.json(
@@ -27,7 +28,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { posts } = await fetchProfilePosts(username);
+    const limit = maxPosts && maxPosts > 0 ? Math.min(maxPosts, 200) : undefined;
+    const posts = await fetchStoopItems(username, limit);
 
     lastResult = { posts, username, scrapedAt: new Date().toISOString() };
 

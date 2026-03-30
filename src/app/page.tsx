@@ -1,74 +1,28 @@
 "use client";
 
-import dynamic from "next/dynamic";
 import { useState } from "react";
 
-interface InstagramPost {
-  postId: string;
-  shortcode: string;
-  caption: string;
-  mediaUrl: string;
-  mediaType: "image" | "video" | "carousel" | "unknown";
-  videoUrl: string;
-  timestamp: string;
-  likesCount: number | null;
-  commentsCount: number | null;
-  firstComment: { username: string; text: string } | null;
-  hashtags: string[];
-  mentions: string[];
-  locationText: string;
-  latitude: number | null;
-  longitude: number | null;
-  accessibilityCaption: string;
-  postUrl: string;
-  isSponsored: boolean;
+interface PostData {
+  id: string;
+  imageUrl: string;
+  description: string;
+  location: {
+    lat: number;
+    lng: number;
+    address: string;
+  };
+  postedAt: string;
+  sourceUrl: string;
 }
 
-interface InstagramProfile {
-  username: string;
-  fullName: string;
-  biography: string;
-  profilePicUrl: string;
-  followersCount: number | null;
-  followingCount: number | null;
-  postsCount: number | null;
-  isVerified: boolean;
-  isPrivate: boolean;
-  externalUrl: string;
-  categoryName: string;
-}
-
-interface Location {
-  name: string;
-  lat: number;
-  lng: number;
-  category?: string;
-  address?: string;
-}
-
-const Map = dynamic(() => import("@/components/Map"), { ssr: false });
-
-function formatNumber(n: number | null): string {
-  if (n === null) return "--";
-  if (n >= 1_000_000) return (n / 1_000_000).toFixed(1) + "M";
-  if (n >= 1_000) return (n / 1_000).toFixed(1) + "K";
-  return n.toString();
-}
-
-const TYPE_LABELS: Record<string, string> = {
-  image: "IMG",
-  video: "VID",
-  carousel: "ALB",
-  unknown: "---",
-};
 
 export default function Home() {
-  const [locations, setLocations] = useState<Location[]>([]);
-  const [posts, setPosts] = useState<InstagramPost[]>([]);
-  const [profile, setProfile] = useState<InstagramProfile | null>(null);
+  const [posts, setPosts] = useState<PostData[]>([]);
   const [loading, setLoading] = useState(false);
   const [username, setUsername] = useState("");
   const [error, setError] = useState("");
+  const [scrapedAt, setScrapedAt] = useState("");
+  const [scrapedUser, setScrapedUser] = useState("");
 
   async function handleScrape() {
     const clean = username.replace(/^@/, "").trim();
@@ -80,8 +34,6 @@ export default function Home() {
     setLoading(true);
     setError("");
     setPosts([]);
-    setProfile(null);
-    setLocations([]);
 
     try {
       const res = await fetch("/api/scrape", {
@@ -97,27 +49,16 @@ export default function Home() {
         return;
       }
 
-      const postList: InstagramPost[] = Array.isArray(data.posts) ? data.posts : [];
+      const postList: PostData[] = Array.isArray(data.posts) ? data.posts : [];
       postList.sort((a, b) => {
-        if (!a.timestamp && !b.timestamp) return 0;
-        if (!a.timestamp) return 1;
-        if (!b.timestamp) return -1;
-        return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
+        if (!a.postedAt && !b.postedAt) return 0;
+        if (!a.postedAt) return 1;
+        if (!b.postedAt) return -1;
+        return new Date(b.postedAt).getTime() - new Date(a.postedAt).getTime();
       });
       setPosts(postList);
-      setProfile(data.profile || null);
-
-      const mapped: Location[] = postList
-        .filter((p) => p.latitude !== null && p.longitude !== null)
-        .map((p) => ({
-          name: p.locationText || p.caption.slice(0, 40) || p.postId,
-          lat: p.latitude!,
-          lng: p.longitude!,
-          category: "instagram-post",
-          address: p.caption.slice(0, 100),
-        }));
-
-      setLocations(mapped);
+      setScrapedAt(data.scrapedAt || new Date().toISOString());
+      setScrapedUser(data.username || clean);
     } catch (err) {
       setError("Request failed: " + String(err));
     } finally {
@@ -125,10 +66,13 @@ export default function Home() {
     }
   }
 
+  const postsWithLocation = posts.filter((p) => p.location?.lat != null && p.location?.lng != null);
+
   return (
-    <main className="h-screen flex flex-col">
-      <header className="bg-gray-900 text-white p-4">
-        <h1 className="text-xl font-bold mb-3">Scraping Map PoC</h1>
+    <main className="min-h-screen bg-background text-foreground">
+      {/* Header */}
+      <header className="bg-card border-b border-border p-5 shadow-sm">
+        <h1 className="text-xl font-bold mb-3 font-mono text-primary">Instagram Scraper API</h1>
         <div className="flex gap-2 items-center flex-wrap">
           <input
             type="text"
@@ -136,160 +80,121 @@ export default function Home() {
             value={username}
             onChange={(e) => setUsername(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleScrape()}
-            className="flex-1 min-w-[200px] px-3 py-2 rounded bg-gray-800 border border-gray-700 text-white placeholder-gray-500"
+            className="flex-1 min-w-[200px] px-3 py-2 rounded-lg bg-input border border-border text-foreground placeholder-muted-foreground font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring"
           />
           <button
             onClick={handleScrape}
             disabled={loading}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-gray-600 rounded font-medium transition-colors"
+            className="px-5 py-2 bg-primary hover:bg-primary/90 disabled:bg-muted text-primary-foreground rounded-lg font-medium transition-colors text-sm"
           >
             {loading ? "Scraping..." : "Scrape"}
           </button>
         </div>
-        {error && <p className="text-red-400 mt-2 text-sm">{error}</p>}
-        {posts.length > 0 && (
-          <p className="text-green-400 mt-2 text-sm">
-            {posts.length} posts found &middot; {locations.length} with location
-          </p>
-        )}
+        {error && <p className="text-destructive mt-2 text-sm font-mono">{error}</p>}
       </header>
 
-      <div className="flex-1 flex">
-        <div className="flex-1">
-          <Map locations={locations} />
+      {/* Loading */}
+      {loading && (
+        <div className="flex flex-col items-center justify-center py-32">
+          <div className="w-10 h-10 border-4 border-border border-t-primary rounded-full animate-spin mb-4" />
+          <p className="text-muted-foreground font-mono text-sm">Scraping @{username.replace(/^@/, "")}...</p>
+          <p className="text-muted-foreground/60 font-mono text-xs mt-1">This may take a few seconds</p>
         </div>
+      )}
 
-        {(profile || posts.length > 0) && (
-          <aside className="w-96 bg-gray-900 text-white overflow-y-auto border-l border-gray-700">
-            {profile && (
-              <div className="p-3 border-b border-gray-700">
-                <div className="flex items-center gap-3 mb-2">
-                  {profile.profilePicUrl && (
+      {/* Response */}
+      {!loading && posts.length > 0 && (
+        <div className="max-w-6xl mx-auto p-5">
+          {/* Response metadata */}
+          <div className="bg-secondary border border-border rounded-xl p-4 mb-5 font-mono text-sm">
+            <p className="text-primary font-semibold mb-2">GET /api/scrape — 200 OK</p>
+            <div className="text-muted-foreground space-y-1">
+              <p>username: <span className="text-foreground font-medium">@{scrapedUser}</span></p>
+              <p>scrapedAt: <span className="text-foreground font-medium">{scrapedAt}</span></p>
+              <p>total_posts: <span className="text-foreground font-medium">{posts.length}</span></p>
+              <p>posts_with_location: <span className="text-foreground font-medium">{postsWithLocation.length}</span></p>
+            </div>
+          </div>
+
+          {/* Posts grid */}
+          <h2 className="text-sm font-semibold font-mono text-muted-foreground mb-3">
+            response.posts[{posts.length}]
+          </h2>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {posts.map((post, idx) => (
+              <div
+                key={post.id}
+                className="bg-card border border-border rounded-xl overflow-hidden hover:border-primary/40 hover:shadow-md transition-all"
+              >
+                {/* Image */}
+                {post.imageUrl && (
+                  <div className="relative">
                     <img
-                      src={profile.profilePicUrl}
-                      alt={profile.username}
-                      className="w-12 h-12 rounded-full object-cover"
-                      onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
+                      src={post.imageUrl}
+                      alt={post.description?.slice(0, 50) || "post"}
+                      className="w-full h-52 object-cover"
+                      onError={(e) => {
+                        (e.target as HTMLImageElement).style.display = "none";
+                      }}
                     />
-                  )}
-                  <div>
-                    <p className="font-semibold text-sm">
-                      {profile.fullName || profile.username}
-                      {profile.isVerified && <span className="text-blue-400 ml-1" title="Verified">&#10003;</span>}
-                    </p>
-                    <p className="text-xs text-gray-400">@{profile.username}</p>
-                    {profile.categoryName && (
-                      <p className="text-xs text-gray-500">{profile.categoryName}</p>
-                    )}
                   </div>
-                </div>
-                <div className="flex gap-4 text-xs text-gray-400 mb-2">
-                  <span><strong className="text-white">{formatNumber(profile.postsCount)}</strong> posts</span>
-                  <span><strong className="text-white">{formatNumber(profile.followersCount)}</strong> followers</span>
-                  <span><strong className="text-white">{formatNumber(profile.followingCount)}</strong> following</span>
-                </div>
-                {profile.biography && (
-                  <p className="text-xs text-gray-300 whitespace-pre-line">{profile.biography}</p>
                 )}
-                {profile.externalUrl && (
-                  <a href={profile.externalUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-400 hover:underline mt-1 block truncate">
-                    {profile.externalUrl}
-                  </a>
-                )}
-                {profile.isPrivate && (
-                  <p className="text-xs text-yellow-400 mt-1">Private account</p>
-                )}
-              </div>
-            )}
 
-            <h2 className="text-sm font-semibold p-3 border-b border-gray-700 sticky top-0 bg-gray-900 z-10">
-              Posts ({posts.length})
-            </h2>
+                {/* Data fields */}
+                <div className="p-3 font-mono text-xs space-y-1.5">
+                  <p className="text-muted-foreground">
+                    [{idx}] <span className="text-muted-foreground">id:</span>{" "}
+                    <span className="text-foreground font-semibold">{post.id}</span>
+                  </p>
 
-            <ul className="divide-y divide-gray-800">
-              {posts.map((post) => (
-                <li key={post.postId || post.shortcode} className="p-3 hover:bg-gray-800 transition-colors">
-                  {post.mediaUrl && (
-                    <div className="relative">
-                      <img
-                        src={post.mediaUrl}
-                        alt={post.accessibilityCaption || post.caption?.slice(0, 50) || "post"}
-                        className="w-full h-40 object-cover rounded mb-2"
-                        onError={(e) => { (e.target as HTMLImageElement).style.display = "none"; }}
-                      />
-                      <span className="absolute top-1 right-1 bg-black/70 text-[10px] px-1.5 py-0.5 rounded">
-                        {TYPE_LABELS[post.mediaType]}
+                  {post.description && (
+                    <p className="text-secondary-foreground/80 line-clamp-2 font-sans text-xs">
+                      {post.description}
+                    </p>
+                  )}
+
+                  {post.postedAt && (
+                    <p>
+                      <span className="text-muted-foreground">postedAt:</span>{" "}
+                      <span className="text-accent font-medium">
+                        {new Date(post.postedAt).toLocaleString()}
                       </span>
-                      {post.isSponsored && (
-                        <span className="absolute top-1 left-1 bg-yellow-500/80 text-black text-[10px] px-1.5 py-0.5 rounded font-semibold">
-                          AD
-                        </span>
-                      )}
-                    </div>
-                  )}
-
-                  {post.caption && (
-                    <p className="text-xs text-gray-300 mb-1 line-clamp-3">{post.caption}</p>
-                  )}
-
-                  <div className="flex flex-wrap gap-2 text-xs text-gray-500 mt-1">
-                    {post.timestamp && (
-                      <span>{new Date(post.timestamp).toLocaleDateString()}</span>
-                    )}
-                    {post.likesCount !== null && (
-                      <span title="Likes">{formatNumber(post.likesCount)} likes</span>
-                    )}
-                    {post.commentsCount !== null && (
-                      <span title="Comments">{formatNumber(post.commentsCount)} comments</span>
-                    )}
-                  </div>
-
-                  {post.firstComment && (
-                    <div className="text-xs mt-1 bg-gray-800/50 rounded p-1.5">
-                      <span className="text-gray-400 font-semibold">{post.firstComment.username}</span>
-                      <span className="text-gray-500 ml-1">{post.firstComment.text}</span>
-                    </div>
-                  )}
-
-                  {post.locationText && (
-                    <p className="text-xs text-blue-400 mt-1">
-                      📍 {post.locationText}
-                      {post.latitude !== null && post.longitude !== null && (
-                        <span className="text-green-400 ml-1">
-                          ({post.latitude.toFixed(4)}, {post.longitude.toFixed(4)})
-                        </span>
-                      )}
                     </p>
                   )}
 
-                  {post.hashtags.length > 0 && (
-                    <p className="text-xs text-purple-400 mt-1 truncate">
-                      {post.hashtags.slice(0, 5).join(" ")}
-                      {post.hashtags.length > 5 && ` +${post.hashtags.length - 5}`}
+                  {post.location?.address && (
+                    <p>
+                      <span className="text-muted-foreground">location:</span>{" "}
+                      <span className="text-primary">{post.location.address}</span>
                     </p>
                   )}
 
-                  {post.mentions.length > 0 && (
-                    <p className="text-xs text-cyan-400 mt-1 truncate">
-                      {post.mentions.slice(0, 5).join(" ")}
-                      {post.mentions.length > 5 && ` +${post.mentions.length - 5}`}
+                  {post.location?.lat != null && post.location?.lng != null && (
+                    <p>
+                      <span className="text-muted-foreground">coords:</span>{" "}
+                      <span className="text-primary/70">
+                        [{post.location.lat.toFixed(4)}, {post.location.lng.toFixed(4)}]
+                      </span>
                     </p>
                   )}
 
-                  <div className="flex items-center justify-between mt-1">
-                    <p className="text-xs text-gray-600 truncate">ID: {post.shortcode || post.postId}</p>
-                    {post.postUrl && (
-                      <a href={post.postUrl} target="_blank" rel="noopener noreferrer" className="text-xs text-blue-400 hover:underline">
-                        View
-                      </a>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </aside>
-        )}
-      </div>
+                  {post.sourceUrl && (
+                    <a
+                      href={post.sourceUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-primary hover:underline block mt-1"
+                    >
+                      {post.sourceUrl}
+                    </a>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </main>
   );
 }
