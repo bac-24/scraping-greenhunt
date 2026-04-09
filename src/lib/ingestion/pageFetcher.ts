@@ -1,6 +1,4 @@
-import * as dotenv from "dotenv";
 import type { StoopItem } from "../models/StoopItem";
-dotenv.config();
 
 const TIMELINE_DOC_ID = "9310670392322965";
 const MAX_POSTS = 50;

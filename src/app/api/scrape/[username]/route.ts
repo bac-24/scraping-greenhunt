@@ -1,4 +1,4 @@
-import { fetchProfilePosts } from "@/lib/ingestion/pageFetcher";
+import { fetchStoopItems } from "@/lib/ingestion/pageFetcher";
 
 const USERNAME_REGEX = /^[a-zA-Z0-9._]{1,30}$/;
 
@@ -16,7 +16,7 @@ export async function GET(
   }
 
   try {
-    const { posts } = await fetchProfilePosts(username);
+    const posts = await fetchStoopItems(username);
 
     return Response.json({ posts, username, scrapedAt: new Date().toISOString() });
   } catch (error) {
