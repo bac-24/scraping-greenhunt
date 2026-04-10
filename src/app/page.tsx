@@ -36,7 +36,7 @@ export default function Home() {
     setPosts([]);
 
     try {
-      const res = await fetch("/api/scrape", {
+      const res = await fetch("https://scraping-greenhunt.vercel.app/api/scrape", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ username: clean }),
