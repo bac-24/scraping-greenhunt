@@ -10,9 +10,13 @@ function getHeaders(): Record<string, string> {
     process.env.USER_AGENT ||
     "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36";
   const xIgAppId = process.env.X_IG_APP_ID;
+  const sessionId = process.env.IG_SESSION_ID;
 
   if (!xIgAppId) {
     throw new Error("Missing required env var: X_IG_APP_ID");
+  }
+  if (!sessionId) {
+    throw new Error("Missing required env var: IG_SESSION_ID");
   }
 
   return {
@@ -21,6 +25,7 @@ function getHeaders(): Record<string, string> {
     "Content-Type": "application/x-www-form-urlencoded",
     "Sec-Fetch-Site": "same-origin",
     Accept: "*/*",
+    Cookie: `sessionid=${sessionId}; ds_user_id=${process.env.IG_DS_USER_ID || ""}`,
   };
 }
 
